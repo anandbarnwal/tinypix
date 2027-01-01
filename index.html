@@ -33,6 +33,10 @@
     .summary{display:none;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}.stat{background:#f7f8fc;border-radius:11px;padding:12px}.stat span{display:block;color:var(--muted);font-size:10px}.stat strong{font-size:17px;letter-spacing:-.3px}
     .below{margin-top:27px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.info{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px}.info b{display:block;margin:8px 0 4px;font-size:14px}.info p{font-size:12px;color:var(--muted);margin:0}.info-icon{font-size:20px}
     .content{margin-top:42px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px}.content h2{font-size:21px;margin:0 0 9px}.content p,.content li{font-size:13px;color:var(--muted)}.content h3{font-size:15px;margin:20px 0 5px}
+    .visitor-stats{margin-top:27px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px 24px;display:flex;align-items:center;justify-content:space-between;gap:18px;box-shadow:var(--shadow)}
+    .visitor-intro h2{font-size:16px;margin:0 0 3px}.visitor-intro p{font-size:12px;color:var(--muted);margin:0}
+    .visitor-metrics{display:flex;align-items:center;gap:30px}.visitor-metric{min-width:115px}.visitor-metric strong{display:block;font-size:23px;line-height:1.2;letter-spacing:-.5px;color:var(--ink);font-variant-numeric:tabular-nums}.visitor-metric span{font-size:11px;color:var(--muted)}
+    @media(max-width:540px){.visitor-stats{align-items:flex-start;flex-direction:column;padding:18px}.visitor-metrics{width:100%;justify-content:space-between;gap:12px}.visitor-metric{min-width:0}.visitor-metric strong{font-size:21px}}
     footer{border-top:1px solid var(--line);padding:25px 0;color:var(--muted);font-size:12px}.foot{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}.foot a{color:inherit;text-decoration:none;margin-left:14px}.foot a:hover{color:var(--brand)}
     .toast{position:fixed;bottom:20px;left:50%;transform:translate(-50%,20px);opacity:0;background:#172033;color:#fff;padding:11px 16px;border-radius:10px;font-size:13px;pointer-events:none;transition:.25s;z-index:10}.toast.show{opacity:1;transform:translate(-50%,0)}
     @media(max-width:850px){.workspace{grid-template-columns:1fr}.side-panel{position:static}.below{grid-template-columns:1fr 1fr}.hero{padding-top:42px}}
@@ -76,6 +80,13 @@
       <div class="info"><div class="info-icon">🛡️</div><b>Private by design</b><p>Your original images remain on your device.</p></div>
       <div class="info"><div class="info-icon">🧰</div><b>Flexible controls</b><p>Choose quality, output format, dimensions and target size.</p></div>
     </div>
+    <section class="visitor-stats" aria-label="TinyPix website visit statistics">
+      <div class="visitor-intro"><h2>Growing with TinyPix</h2><p>Thank you for using our free image compressor.</p></div>
+      <div class="visitor-metrics" aria-live="polite">
+        <div class="visitor-metric"><strong id="totalVisits">—</strong><span>Total visits</span></div>
+        <div class="visitor-metric"><strong id="todayVisits">—</strong><span>Visits today</span></div>
+      </div>
+    </section>
     <section class="content">
       <h2>Free online image compressor</h2>
       <p>TinyPix helps you optimize images for websites, online forms, email attachments and everyday sharing. Add one image or several, adjust the settings, and save the compressed results to your device.</p>
@@ -97,6 +108,47 @@
   const files = [];
   let busy = false;
   $('year').textContent = new Date().getFullYear();
+
+  // Visitor counter: configure these two public Supabase project values.
+  // Use the project's anon/publishable key only; never put a service-role key in HTML.
+  const SUPABASE_URL = 'https://tsqlgbfshgeohfebahde.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_7QJtlO_3zOByAkWDWhIjlA_vknlIr0F';
+
+  async function loadVisitorStats(){
+    const totalEl = $('totalVisits');
+    const todayEl = $('todayVisits');
+    if (!SUPABASE_URL.startsWith('https://') || SUPABASE_URL.includes('YOUR_') || SUPABASE_ANON_KEY.includes('YOUR_')) {
+      totalEl.textContent = '—';
+      todayEl.textContent = '—';
+      return;
+    }
+    try {
+      const response = await fetch(SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/rpc/register_tinypix_visit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': 'Bearer ' + SUPABASE_ANON_KEY
+        },
+        body: '{}',
+        cache: 'no-store'
+      });
+      if (!response.ok) throw new Error('Visitor counter request failed');
+      const rows = await response.json();
+      const stats = Array.isArray(rows) ? rows[0] : rows;
+      if (!stats || !Number.isFinite(Number(stats.total_visits)) || !Number.isFinite(Number(stats.today_visits))) {
+        throw new Error('Invalid visitor counter response');
+      }
+      const numberFormat = new Intl.NumberFormat();
+      totalEl.textContent = numberFormat.format(Number(stats.total_visits));
+      todayEl.textContent = numberFormat.format(Number(stats.today_visits));
+    } catch (error) {
+      // Do not interrupt the image compressor if statistics cannot be loaded.
+      totalEl.textContent = '—';
+      todayEl.textContent = '—';
+    }
+  }
+  loadVisitorStats();
   $('quality').addEventListener('input', () => $('qualityValue').textContent = $('quality').value + '%');
   $('targetToggle').addEventListener('change', () => $('targetWrap').style.display = $('targetToggle').checked ? 'block' : 'none');
   $('browseBtn').addEventListener('click', () => $('fileInput').click());
